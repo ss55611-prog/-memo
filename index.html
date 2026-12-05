@@ -19,16 +19,16 @@
       font-family: 'Inter', 'Noto Sans JP', sans-serif;
     }
     .font-size-normal {
-      font-size: 1rem;
-      line-height: 1.75;
+      font-size: 1rem !important;
+      line-height: 1.75 !important;
     }
     .font-size-large {
-      font-size: 1.2rem;
-      line-height: 1.85;
+      font-size: 1.25rem !important;
+      line-height: 1.85 !important;
     }
     .font-size-xlarge {
-      font-size: 1.45rem;
-      line-height: 1.95;
+      font-size: 1.55rem !important;
+      line-height: 1.95 !important;
     }
   </style>
 </head>
@@ -55,9 +55,9 @@
         <span class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-none">PasteLink</span>
       </a>
 
-      <!-- 右側アクションボタン -->
+      <!-- 右側アクションボタン（閲覧モード時は月アイコン以外すべて非表示） -->
       <div class="flex items-center gap-1.5 sm:gap-2">
-        <!-- ダークモード切り替え -->
+        <!-- ダークモード切り替え（常に表示） -->
         <button id="themeToggleBtn" title="テーマ切り替え" class="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
           <svg id="sunIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
@@ -67,24 +67,27 @@
           </svg>
         </button>
 
-        <!-- 保存一覧開閉ボタン（モバイル・狭画面のみ表示してPCでの重複を解消） -->
-        <button id="toggleListBtn" class="md:hidden flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-lg transition-colors">
-          <span>一覧</span>
-          <span id="savedBadge" class="bg-blue-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
-        </button>
+        <!-- 編集側専用ヘッダーボタン群 -->
+        <div id="editorHeaderActions" class="flex items-center gap-1.5 sm:gap-2">
+          <!-- 保存一覧開閉ボタン（モバイルのみ） -->
+          <button id="toggleListBtn" class="md:hidden flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-lg transition-colors">
+            <span>一覧</span>
+            <span id="savedBadge" class="bg-blue-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
+          </button>
 
-        <!-- 新規作成ボタン -->
-        <button id="newBtn" class="px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0">
-          ＋ 新規
-        </button>
+          <!-- 新規作成ボタン -->
+          <button id="newBtn" class="px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0">
+            ＋ 新規
+          </button>
 
-        <!-- 共有URL発行＆コピーボタン -->
-        <button id="copyUrlBtn" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg shadow-sm transition-all shrink-0">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
-          </svg>
-          <span id="copyBtnText">共有URLを発行</span>
-        </button>
+          <!-- 共有URL発行＆コピーボタン -->
+          <button id="copyUrlBtn" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg shadow-sm transition-all shrink-0">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
+            </svg>
+            <span id="copyBtnText">共有URLを発行</span>
+          </button>
+        </div>
       </div>
     </div>
   </header>
@@ -126,7 +129,7 @@
         </button>
       </div>
 
-      <!-- コントロールバー（ミニマル構成） -->
+      <!-- コントロールバー -->
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2.5 px-1">
         <div class="flex items-center gap-2">
           <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
@@ -140,19 +143,18 @@
         </div>
 
         <div class="flex items-center gap-2.5 sm:gap-3">
-          <!-- 文字サイズ切り替えボタン（送信時の基準サイズにもなる） -->
-          <div class="flex items-center bg-slate-200/70 dark:bg-slate-800 rounded-lg p-0.5" title="文字サイズ（共有先にも反映されます）">
+          <!-- 文字サイズ切り替えボタン（編集側のみ表示・共有先に反映） -->
+          <div id="fontSizeControl" class="flex items-center bg-slate-200/70 dark:bg-slate-800 rounded-lg p-0.5" title="本文の文字サイズ">
             <button type="button" data-size="normal" class="size-btn px-2 py-0.5 rounded-md font-medium transition-colors bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs">標準</button>
             <button type="button" data-size="large" class="size-btn px-2 py-0.5 rounded-md font-medium transition-colors text-slate-600 dark:text-slate-400">大</button>
             <button type="button" data-size="xlarge" class="size-btn px-2 py-0.5 rounded-md font-medium transition-colors text-slate-600 dark:text-slate-400">特大</button>
           </div>
 
           <button id="copyTextOnlyBtn" class="text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 underline">本文コピー</button>
-          <span><span id="charCount">0</span> 文字</span>
         </div>
       </div>
 
-      <!-- メモカード（編集モード：最小限のプレースホルダー） -->
+      <!-- メモカード（編集モード） -->
       <div id="editorCard" class="flex-1 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-7 flex flex-col transition-colors">
         <input
           type="text"
@@ -186,9 +188,9 @@
   <script>
     const titleInput = document.getElementById('memoTitle');
     const bodyInput = document.getElementById('memoBody');
-    const charCount = document.getElementById('charCount');
     const statusText = document.getElementById('statusText');
     const statusDot = document.getElementById('statusDot');
+    const editorHeaderActions = document.getElementById('editorHeaderActions');
     const copyUrlBtn = document.getElementById('copyUrlBtn');
     const copyBtnText = document.getElementById('copyBtnText');
     const copyTextOnlyBtn = document.getElementById('copyTextOnlyBtn');
@@ -214,6 +216,7 @@
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const sunIcon = document.getElementById('sunIcon');
     const moonIcon = document.getElementById('moonIcon');
+    const fontSizeControl = document.getElementById('fontSizeControl');
     const sizeBtns = document.querySelectorAll('.size-btn');
 
     const toast = document.getElementById('toast');
@@ -431,7 +434,6 @@
       if (memo.size) {
         applyFontSize(memo.size, true);
       }
-      // 編集中はアドレスバーのハッシュをクリアしてクリーンに保つ
       history.replaceState(null, '', window.location.pathname + window.location.search);
       setMode('edit');
       saveDraftOnly();
@@ -456,6 +458,10 @@
         editorCard.classList.add('hidden');
         viewerCard.classList.remove('hidden');
         sharedBanner.classList.remove('hidden');
+        // 閲覧側は文字サイズ変更ボタンを非表示、右上も月アイコンのみにする
+        fontSizeControl.classList.add('hidden');
+        editorHeaderActions.classList.add('hidden');
+
         viewTitle.textContent = titleInput.value || '無題のメモ';
         viewBody.textContent = bodyInput.value;
         statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
@@ -470,20 +476,17 @@
         viewerCard.classList.add('hidden');
         editorCard.classList.remove('hidden');
         sharedBanner.classList.add('hidden');
+        // 編集側は文字サイズ変更ボタン・右上アクションを再表示
+        fontSizeControl.classList.remove('hidden');
+        editorHeaderActions.classList.remove('hidden');
+
         statusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
         statusText.textContent = '編集中';
         previewViewBtn.classList.remove('hidden');
         backToEditBtn.classList.add('hidden');
       }
-      updateCharCount();
     }
 
-    function updateCharCount() {
-      const total = titleInput.value.length + bodyInput.value.length;
-      charCount.textContent = total.toLocaleString();
-    }
-
-    // 入力中はローカルのみ保存し、URLはリアルタイム変更しない
     function saveDraftOnly() {
       const data = { t: titleInput.value, b: bodyInput.value, s: currentFontSize, id: currentMemoId };
       try {
@@ -505,11 +508,8 @@
           renderMemoList();
         }
       }
-
-      updateCharCount();
     }
 
-    // 共有URLを生成する関数（「共有URLを発行」押下時のみ実行）
     function buildShareUrl() {
       const data = {
         t: titleInput.value,
@@ -536,10 +536,8 @@
             const parsed = JSON.parse(decompressed);
             titleInput.value = parsed.t || '';
             bodyInput.value = parsed.b || '';
-            // 送信側が指定した文字サイズを閲覧側にそのまま適用
-            if (parsed.s) {
-              applyFontSize(parsed.s, false);
-            }
+            // 編集側で設定した文字サイズをそのまま適用
+            applyFontSize(parsed.s || 'normal', false);
             currentMemoId = null;
             isOpenedFromSharedUrl = true;
             setMode('view');
@@ -590,7 +588,6 @@
     previewViewBtn.addEventListener('click', () => setMode('view'));
     backToEditBtn.addEventListener('click', () => setMode('edit'));
 
-    // 共有URLを発行してクリップボードにコピー（アドレスバーは変えずにURLを発行）
     copyUrlBtn.addEventListener('click', async () => {
       if (!titleInput.value.trim() && !bodyInput.value.trim()) {
         showToast('共有する内容を入力してください');
