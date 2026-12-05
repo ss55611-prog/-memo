@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinkMemo - URLで共有するシンプルメモ</title>
+    <!-- Tailwind CSS の読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 日本語対応の文字列圧縮ライブラリ LZ-String の読み込み -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
+    <!-- Google Fonts (Inter & Noto Sans JP) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* トースト通知のアニメーション */
+        @keyframes slideUp {
+            from { transform: translate(-50%, 100%); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* スクロールバーのカスタマイズ */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 9999px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background-color: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- ヘッダーナビゲーション -->
+    <header class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200/80">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <!-- ロゴ・タイトル -->
+            <div class="flex items-center gap-2.5 cursor-pointer" onclick="handleLogoClick()" title="トップへ戻る">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                    </svg>
+                </div>
+                <div>
+                    <span class="font-bold text-lg tracking-tight text-slate-900">LinkMemo</span>
+                    <span class="hidden sm:inline-block ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">URL共有メモ</span>
+                </div>
+            </div>
+
+            <!-- アクションボタン群 -->
+            <div class="flex items-center gap-2">
+                <!-- 新規作成ボタン -->
+                <button id="btn-new" type="button" onclick="confirmReset()" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                    <span class="hidden sm:inline">新規メモ</span>
+                </button>
+
+                <!-- モード切替ボタン -->
+                <button id="btn-mode-toggle" type="button" onclick="toggleMode()" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200/80 active:scale-[0.98] transition-all">
+                    <!-- アイコンとテキストはJSで動的に切り替え -->
+                </button>
+
+                <!-- 共有URLコピーボタン -->
+                <button id="btn-copy" type="button" onclick="copyShareUrl()" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-xl shadow-sm shadow-indigo-200 hover:bg-indigo-700 active:scale-[0.98] transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                    </svg>
+                    <span>共有URLをコピー</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツエリア -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col">
+        
+        <!-- ステータス・モード表示バー -->
+        <div class="flex items-center justify-between mb-3 px-1">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span id="mode-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
+                    編集中（自動保存中）
+                </span>
+                <span id="autosave-status" class="text-xs text-slate-400 font-medium hidden sm:inline">
+                    ブラウザに自動保存済み
+                </span>
+                <span id="url-length-warning" class="hidden text-xs font-medium text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                    ⚠️ 文字数が多いため、一部のアプリでURLが途切れる可能性があります
+                </span>
+            </div>
+            <div class="text-xs text-slate-400 font-medium shrink-0" id="char-count">
+                0 文字
+            </div>
+        </div>
+
+        <!-- メモカード本体 -->
+        <div class="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden flex flex-col transition-all">
+            
+            <!-- 編集モード用ビュー -->
+            <div id="edit-container" class="flex-1 flex flex-col p-5 sm:p-8">
+                <input 
+                    type="text" 
+                    id="memo-title-input" 
+                    placeholder="タイトルを入力（省略可）" 
+                    class="w-full text-xl sm:text-2xl font-bold text-slate-900 placeholder-slate-300 border-0 border-b border-slate-100 pb-4 mb-4 focus:outline-none focus:border-indigo-500 transition-colors bg-transparent"
+                    oninput="handleInput()"
+                >
+                <textarea 
+                    id="memo-body-input" 
+                    placeholder="ここに共有したいメモを入力してください...&#10;&#10;入力した内容は自動的に圧縮され、このページのURLに埋め込まれます。&#10;右上の「共有URLをコピー」を押して相手に送るだけで共有できます！" 
+                    class="flex-1 w-full min-h-[320px] sm:min-h-[400px] text-base sm:text-lg leading-relaxed text-slate-700 placeholder-slate-300 border-0 resize-none focus:outline-none bg-transparent"
+                    oninput="handleInput()"
+                ></textarea>
+            </div>
+
+            <!-- 閲覧モード用ビュー -->
+            <div id="view-container" class="hidden flex-1 flex flex-col p-5 sm:p-8">
+                <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+                    <h1 id="memo-title-view" class="text-xl sm:text-2xl font-bold text-slate-900 break-words leading-snug">
+                        無題のメモ
+                    </h1>
+                    <button type="button" onclick="copyBodyText()" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-800 rounded-lg border border-slate-200/80 transition-colors" title="本文をコピー">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+                            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                        </svg>
+                        本文コピー
+                    </button>
+                </div>
+                <div id="memo-body-view" class="flex-1 text-base sm:text-lg leading-relaxed text-slate-800 whitespace-pre-wrap break-words"></div>
+                
+                <!-- 閲覧モード下部のアクション案内 -->
+                <div class="mt-8 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+                    <span>内容を追記・修正して新しいURLを発行できます</span>
+                    <button type="button" onclick="setMode('edit', true)" class="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:text-indigo-700">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                        </svg>
+                        編集する（書き直す）
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- プライバシーと仕組みの安心説明ボックス -->
+        <section class="mt-6 bg-slate-100/80 rounded-2xl p-4 sm:p-5 border border-slate-200/60 flex items-start gap-3.5">
+            <div class="p-2 rounded-xl bg-white text-indigo-600 shadow-sm shrink-0 mt-0.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+            </div>
+            <div class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p class="font-semibold text-slate-800 mb-1">リロードしても消えない・サーバー保存なしの安心設計</p>
+                <p>入力内容は圧縮されてURLの末尾（<code class="px-1 py-0.5 bg-white rounded text-slate-700 border border-slate-200">#</code>以降）に埋め込まれると同時に、お使いのブラウザにも自動保存されます。作成途中でページを更新しても、編集中の画面からそのまま書き直すことができます。</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- フッター -->
+    <footer class="py-6 text-center text-xs text-slate-400">
+        <p>LinkMemo — Serverless URL-based Note Sharing</p>
+    </footer>
+
+    <!-- カスタム確認モーダル（confirm()の代替） -->
+    <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900 mb-2">新しいメモを作成しますか？</h3>
+            <p class="text-sm text-slate-600 mb-6 leading-relaxed">現在編集中（自動保存中）の内容はクリアされます。（すでにコピー済みの共有URLは引き続き利用できます）</p>
+            <div class="flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeResetModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                    キャンセル
+                </button>
+                <button type="button" onclick="executeReset()" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors">
+                    新規作成する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium whitespace-nowrap">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        <span id="toast-message">共有URLをコピーしました！</span>
+    </div>
+
+    <!-- クリップボードコピー用の隠しテキストエリア -->
+    <textarea id="clipboard-helper" class="fixed -top-full -left-full opacity-0" aria-hidden="true"></textarea>
+
+    <script>
+        /**
+         * LinkMemo アプリケーションロジック
+         * 1. LZString.compressToEncodedURIComponent でデータを圧縮し location.hash に格納
+         * 2. localStorage に「自分が最後に編集していた下書き（タイトル・本文・ハッシュ）」を自動保存
+         *    → 執筆途中のリロードや再アクセスでも「編集モード」のまま続きから書き直せるようにします
+         */
+
+        // localStorage 保存用キー
+        const STORAGE_KEY = 'linkmemo_draft_v1';
+
+        // DOM要素の取得
+        const titleInput = document.getElementById('memo-title-input');
+        const bodyInput = document.getElementById('memo-body-input');
+        const titleView = document.getElementById('memo-title-view');
+        const bodyView = document.getElementById('memo-body-view');
+        const editContainer = document.getElementById('edit-container');
+        const viewContainer = document.getElementById('view-container');
+        const modeBadge = document.getElementById('mode-badge');
+        const autosaveStatus = document.getElementById('autosave-status');
+        const btnModeToggle = document.getElementById('btn-mode-toggle');
+        const charCountEl = document.getElementById('char-count');
+        const urlWarningEl = document.getElementById('url-length-warning');
+        const resetModal = document.getElementById('reset-modal');
+        const toastEl = document.getElementById('toast');
+        const toastMessageEl = document.getElementById('toast-message');
+        const clipboardHelper = document.getElementById('clipboard-helper');
+
+        // アプリケーション状態
+        let currentMode = 'edit'; // 'edit' または 'view'
+        let toastTimeout = null;
+        let isUpdatingHash = false;
+
+        /**
+         * localStorage から下書きデータを読み込む
+         */
+        function getDraftFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return null;
+                return JSON.parse(raw);
+            } catch (e) {
+                console.warn('下書きの読み込みに失敗しました:', e);
+                return null;
+            }
+        }
+
+        /**
+         * localStorage に現在の下書きデータ（タイトル・本文・現在のハッシュ）を自動保存する
+         */
+        function saveDraftToStorage(hash) {
+            try {
+                const title = titleInput.value;
+                const body = bodyInput.value;
+                if (!title && !body) {
+                    localStorage.removeItem(STORAGE_KEY);
+                    autosaveStatus.textContent = '';
+                    return;
+                }
+                const draft = {
+                    t: title,
+                    b: body,
+                    hash: hash || '',
+                    updatedAt: Date.now()
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+                autosaveStatus.textContent = 'ブラウザに自動保存済み';
+            } catch (e) {
+                console.warn('下書きの保存に失敗しました:', e);
+            }
+        }
+
+        /**
+         * 初期化処理：URLハッシュとlocalStorageの状態を比較して適切なモードで開く
+         * - パターンA：URLにハッシュがない → localStorageの下書きがあれば復元して「編集モード」
+         * - パターンB：URLにハッシュがあり、localStorageの下書きハッシュと一致（リロード等）→ 「編集モード」のまま復元
+         * - パターンC：URLにハッシュがあり、自分の下書きハッシュと不一致（他人の共有URL）→ 「閲覧モード」で開く
+         */
+        function initApp() {
+            const currentHash = window.location.hash.slice(1);
+            const draft = getDraftFromStorage();
+
+            if (!currentHash) {
+                // パターンA：ハッシュなしで開いた場合（トップページアクセス等）
+                if (draft && (draft.t || draft.b)) {
+                    titleInput.value = draft.t || '';
+                    bodyInput.value = draft.b || '';
+                    syncViewContent();
+                    saveToHash(false); // URLハッシュも同期（下書きは維持）
+                    autosaveStatus.textContent = '前回の続きを復元しました';
+                } else {
+                    titleInput.value = '';
+                    bodyInput.value = '';
+                    syncViewContent();
+                }
+                setMode('edit');
+            } else {
+                // URLにハッシュがある場合
+                const loaded = loadFromHash(currentHash);
+                if (loaded) {
+                    // パターンB vs パターンC の判定
+                    const isMyDraft = draft && draft.hash === currentHash;
+                    if (isMyDraft) {
+                        // パターンB：自分が編集途中でリロードした場合 → そのまま編集モードで続行
+                        autosaveStatus.textContent = 'ブラウザに自動保存済み';
+                        setMode('edit');
+                    } else {
+                        // パターンC：他人から送られてきた共有URLを開いた場合 → 閲覧モードで開く
+                        setMode('view');
+                    }
+                } else {
+                    // ハッシュが壊れていた場合は編集モードへフォールバック
+                    setMode('edit');
+                }
+            }
+            updateStats();
+        }
+
+        /**
+         * URLハッシュ（#以降）からデータをデコード・展開してフォームにセットする
+         * @param {string} hash 先頭の '#' を除いたハッシュ文字列
+         * @returns {boolean} 有効なデータが存在し復元できた場合は true
+         */
+        function loadFromHash(hash) {
+            try {
+                if (!hash) return false;
+
+                // LZStringで圧縮された文字列を展開
+                const decompressed = LZString.decompressFromEncodedURIComponent(hash);
+                if (!decompressed) return false;
+
+                const data = JSON.parse(decompressed);
+                if (typeof data === 'object' && data !== null) {
+                    const title = data.t || '';
+                    const body = data.b || '';
+                    
+                    if (!title && !body) return false;
+
+                    titleInput.value = title;
+                    bodyInput.value = body;
+                    syncViewContent();
+                    return true;
+                }
+            } catch (error) {
+                console.error('URLデータの復元に失敗しました:', error);
+            }
+            return false;
+        }
+
+        /**
+         * 現在の入力内容を圧縮してURLハッシュにリアルタイム反映し、必要に応じてlocalStorageにも保存する
+         * @param {boolean} updateStorage localStorageの下書きも同時に更新するかどうか
+         */
+        function saveToHash(updateStorage = true) {
+            try {
+                const title = titleInput.value;
+                const body = bodyInput.value;
+
+                // 両方空の場合はハッシュを消去してURLをクリーンに保つ
+                if (!title && !body) {
+                    isUpdatingHash = true;
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                    isUpdatingHash = false;
+                    if (updateStorage) saveDraftToStorage('');
+                    return;
+                }
+
+                // URLを少しでも短く保つためキー名を1文字('t', 'b')にする
+                const payload = JSON.stringify({ t: title, b: body });
+                const compressed = LZString.compressToEncodedURIComponent(payload);
+
+                isUpdatingHash = true;
+                history.replaceState(null, '', '#' + compressed);
+                isUpdatingHash = false;
+
+                if (updateStorage) {
+                    saveDraftToStorage(compressed);
+                }
+            } catch (error) {
+                console.error('URLの生成に失敗しました:', error);
+            }
+        }
+
+        /**
+         * 入力フィールド変更時のハンドラ
+         */
+        function handleInput() {
+            saveToHash(true);
+            syncViewContent();
+            updateStats();
+        }
+
+        /**
+         * 編集用入力欄の内容を閲覧用ビューへ同期する
+         */
+        function syncViewContent() {
+            const title = titleInput.value.trim();
+            const body = bodyInput.value;
+
+            if (title) {
+                titleView.textContent = title;
+                titleView.classList.remove('text-slate-400');
+                titleView.classList.add('text-slate-900');
+            } else {
+                titleView.textContent = '無題のメモ';
+                titleView.classList.remove('text-slate-900');
+                titleView.classList.add('text-slate-400');
+            }
+
+            if (body) {
+                bodyView.textContent = body;
+                bodyView.classList.remove('text-slate-400');
+                bodyView.classList.add('text-slate-800');
+            } else {
+                bodyView.textContent = '（本文はありません）';
+                bodyView.classList.remove('text-slate-800');
+                bodyView.classList.add('text-slate-400');
+            }
+        }
+
+        /**
+         * 文字数カウントとURL長警告の更新
+         */
+        function updateStats() {
+            const totalChars = titleInput.value.length + bodyInput.value.length;
+            charCountEl.textContent = `${totalChars.toLocaleString()} 文字`;
+
+            // 一般的なブラウザやSNSで安全に共有できるURL長（約2000〜4000文字）を超えた場合に注意喚起
+            const currentUrlLength = window.location.href.length;
+            if (currentUrlLength > 3500) {
+                urlWarningEl.classList.remove('hidden');
+            } else {
+                urlWarningEl.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 「編集モード」と「閲覧モード」の切り替え
+         * @param {'edit'|'view'} mode 
+         * @param {boolean} claimAsDraft 閲覧モードから「編集する」を押して自分の下書きとして引き継ぐ場合は true
+         */
+        function setMode(mode, claimAsDraft = false) {
+            currentMode = mode;
+            syncViewContent();
+
+            if (mode === 'edit') {
+                // 共有されたメモを「編集する」に切り替えた場合、自分の下書きとして保存（以降リロードしても編集モードを維持）
+                if (claimAsDraft) {
+                    saveToHash(true);
+                }
+
+                editContainer.classList.remove('hidden');
+                viewContainer.classList.add('hidden');
+                autosaveStatus.classList.remove('hidden');
+                
+                // バッジ更新
+                modeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100';
+                modeBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse"></span>編集中（自動保存中）';
+
+                // 切替ボタン更新（「プレビュー（閲覧表示）」へ）
+                btnModeToggle.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <span>プレビュー</span>
+                `;
+            } else {
+                editContainer.classList.add('hidden');
+                viewContainer.classList.remove('hidden');
+                autosaveStatus.classList.add('hidden');
+
+                // バッジ更新
+                modeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100';
+                modeBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>閲覧モード';
+
+                // 切替ボタン更新（「編集する（書き直す）」へ）
+                btnModeToggle.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                    </svg>
+                    <span>編集する</span>
+                `;
+            }
+        }
+
+        /**
+         * モードのトグル切り替え
+         */
+        function toggleMode() {
+            if (currentMode === 'edit') {
+                setMode('view', false);
+            } else {
+                // 閲覧モードから編集モードへ切り替える際は、自分の下書きとして引き継ぐ
+                setMode('edit', true);
+            }
+        }
+
+        /**
+         * モードのトグル切り替え
+         */
+        function toggleMode() {
+            setMode(currentMode === 'edit' ? 'view' : 'edit');
+        }
+
+        /**
+         * クリップボードへのコピー処理（iFrame制限にも対応したフォールバック付き）
+         * @param {string} text コピーする文字列
+         * @param {string} successMessage トーストに表示するメッセージ
+         */
+        function copyToClipboard(text, successMessage) {
+            try {
+                clipboardHelper.value = text;
+                clipboardHelper.select();
+                clipboardHelper.setSelectionRange(0, 99999);
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showToast(successMessage);
+                    return;
+                }
+            } catch (err) {
+                console.warn('execCommand fallback failed', err);
+            }
+
+            // Clipboard API フォールバック
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                    .then(() => showToast(successMessage))
+                    .catch(() => showToast('コピーに失敗しました。URLバーから直接コピーしてください。'));
+            }
+        }
+
+        /**
+         * 「共有URLをコピー」ボタンのアクション
+         */
+        function copyShareUrl() {
+            // 最新の入力状態がURLに反映されていることを保証
+            saveToHash();
+            const shareUrl = window.location.href;
+            
+            if (!titleInput.value && !bodyInput.value) {
+                showToast('メモが空のため、トップページのURLをコピーしました');
+            } else {
+                showToast('共有URLをコピーしました！そのまま貼り付けて送れます');
+            }
+            copyToClipboard(shareUrl, !titleInput.value && !bodyInput.value ? 'URLをコピーしました' : '共有URLをコピーしました！');
+        }
+
+        /**
+         * 閲覧モードで本文のみをコピーするアクション
+         */
+        function copyBodyText() {
+            const text = bodyInput.value || titleInput.value;
+            if (!text) return;
+            copyToClipboard(text, 'メモの本文をコピーしました！');
+        }
+
+        /**
+         * トースト通知を表示する
+         * @param {string} message 
+         */
+        function showToast(message) {
+            toastMessageEl.textContent = message;
+            toastEl.classList.remove('hidden');
+            toastEl.classList.remove('toast-enter');
+            // リフローを強制してアニメーションを再実行
+            void toastEl.offsetWidth;
+            toastEl.classList.add('toast-enter');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastEl.classList.add('hidden');
+            }, 3000);
+        }
+
+        /**
+         * 新規作成の確認モーダル表示
+         */
+        function confirmReset() {
+            if (!titleInput.value && !bodyInput.value) {
+                setMode('edit');
+                bodyInput.focus();
+                return;
+            }
+            resetModal.classList.remove('hidden');
+        }
+
+        function closeResetModal() {
+            resetModal.classList.add('hidden');
+        }
+
+        /**
+         * メモをリセットして新規作成状態にする
+         */
+        function executeReset() {
+            titleInput.value = '';
+            bodyInput.value = '';
+            localStorage.removeItem(STORAGE_KEY);
+            saveToHash(true);
+            syncViewContent();
+            updateStats();
+            setMode('edit', false);
+            closeResetModal();
+            showToast('新しいメモを作成しました');
+            bodyInput.focus();
+        }
+
+        function handleLogoClick() {
+            confirmReset();
+        }
+
+        // URLハッシュが外部（ブラウザの戻る/進むボタンや手動書き換え）から変更された場合に対応
+        window.addEventListener('hashchange', () => {
+            if (isUpdatingHash) return;
+            initApp();
+        });
+
+        // ページ読み込み完了時に初期化実行
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
