@@ -80,8 +80,8 @@
             ＋ 新規
           </button>
 
-          <!-- 共有URL発行＆コピーボタン -->
-          <button id="copyUrlBtn" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg shadow-sm transition-all shrink-0">
+          <!-- 共有URL発行＆短縮コピーボタン -->
+          <button id="copyUrlBtn" class="flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 rounded-lg shadow-sm transition-all shrink-0">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
             </svg>
@@ -251,7 +251,7 @@
       applyTheme(isDark ? 'light' : 'dark');
     });
 
-    // --- 文字サイズ管理（編集側で選んだサイズを共有URLにも含める） ---
+    // --- 文字サイズ管理 ---
     function applyFontSize(size, saveToStorage = true) {
       const validSizes = ['normal', 'large', 'xlarge'];
       if (!validSizes.includes(size)) size = 'normal';
@@ -458,7 +458,6 @@
         editorCard.classList.add('hidden');
         viewerCard.classList.remove('hidden');
         sharedBanner.classList.remove('hidden');
-        // 閲覧側は文字サイズ変更ボタンを非表示、右上も月アイコンのみにする
         fontSizeControl.classList.add('hidden');
         editorHeaderActions.classList.add('hidden');
 
@@ -476,7 +475,6 @@
         viewerCard.classList.add('hidden');
         editorCard.classList.remove('hidden');
         sharedBanner.classList.add('hidden');
-        // 編集側は文字サイズ変更ボタン・右上アクションを再表示
         fontSizeControl.classList.remove('hidden');
         editorHeaderActions.classList.remove('hidden');
 
@@ -510,15 +508,56 @@
       }
     }
 
-    function buildShareUrl() {
-      const data = {
-        t: titleInput.value,
-        b: bodyInput.value,
-        s: currentFontSize
-      };
-      const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(data));
+    // 無駄な記号を省いて極限まで圧縮した元のURLを生成
+    function buildFullShareUrl() {
+      const sizeCode = currentFontSize === 'large' ? 'l' : (currentFontSize === 'xlarge' ? 'x' : 'n');
+      const payload = JSON.stringify([sizeCode, titleInput.value, bodyInput.value]);
+      const compressed = LZString.compressToEncodedURIComponent(payload);
       const baseUrl = window.location.origin + window.location.pathname + window.location.search;
       return `${baseUrl}#${compressed}`;
+    }
+
+    // 外部URL短縮サービスで30文字前後の超短縮URLへ変換
+    async function shortenUrl(longUrl) {
+      // 1. is.gd API（約23文字の超短縮URL）
+      try {
+        const res = await fetch(`https://is.gd/create.php?format=simple&url=${encodeURIComponent(longUrl)}`);
+        if (res.ok) {
+          const short = (await res.text()).trim();
+          if (short.startsWith('http') && short.length < 100) {
+            return short;
+          }
+        }
+      } catch (e) {}
+
+      // 2. TinyURL API（バックアップ・約26文字）
+      try {
+        const res = await fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(longUrl)}`);
+        if (res.ok) {
+          const short = (await res.text()).trim();
+          if (short.startsWith('http') && short.length < 100) {
+            return short;
+          }
+        }
+      } catch (e) {}
+
+      // 通信失敗時などは元のURLを返す
+      return longUrl;
+    }
+
+    async function copyToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        const temp = document.createElement('input');
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        return true;
+      }
     }
 
     function loadInitialData() {
@@ -534,10 +573,16 @@
           const decompressed = LZString.decompressFromEncodedURIComponent(hash);
           if (decompressed) {
             const parsed = JSON.parse(decompressed);
-            titleInput.value = parsed.t || '';
-            bodyInput.value = parsed.b || '';
-            // 編集側で設定した文字サイズをそのまま適用
-            applyFontSize(parsed.s || 'normal', false);
+            if (Array.isArray(parsed)) {
+              const sizeMap = { n: 'normal', l: 'large', x: 'xlarge' };
+              applyFontSize(sizeMap[parsed[0]] || 'normal', false);
+              titleInput.value = parsed[1] || '';
+              bodyInput.value = parsed[2] || '';
+            } else {
+              titleInput.value = parsed.t || '';
+              bodyInput.value = parsed.b || '';
+              applyFontSize(parsed.s || 'normal', false);
+            }
             currentMemoId = null;
             isOpenedFromSharedUrl = true;
             setMode('view');
@@ -576,7 +621,7 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.add('opacity-0');
-      }, 2400);
+      }, 2600);
     }
 
     titleInput.addEventListener('input', saveDraftOnly);
@@ -588,6 +633,7 @@
     previewViewBtn.addEventListener('click', () => setMode('view'));
     backToEditBtn.addEventListener('click', () => setMode('edit'));
 
+    // 共有URLを発行＆短縮してクリップボードにコピー
     copyUrlBtn.addEventListener('click', async () => {
       if (!titleInput.value.trim() && !bodyInput.value.trim()) {
         showToast('共有する内容を入力してください');
@@ -598,31 +644,25 @@
         saveCurrentToList(true);
       }
 
-      const shareUrl = buildShareUrl();
+      copyUrlBtn.disabled = true;
+      copyBtnText.textContent = '短縮URL発行中...';
 
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        copyBtnText.textContent = '発行・コピー完了';
-        showToast('共有URLを発行してコピーしました');
-        setTimeout(() => { copyBtnText.textContent = '共有URLを発行'; }, 2000);
-      } catch (err) {
-        const temp = document.createElement('input');
-        temp.value = shareUrl;
-        document.body.appendChild(temp);
-        temp.select();
-        document.execCommand('copy');
-        document.body.removeChild(temp);
-        showToast('共有URLを発行してコピーしました');
-      }
+      const fullUrl = buildFullShareUrl();
+      const finalUrl = await shortenUrl(fullUrl);
+
+      await copyToClipboard(finalUrl);
+
+      copyUrlBtn.disabled = false;
+      copyBtnText.textContent = '発行・コピー完了';
+      showToast(`短縮URL（${finalUrl.length}文字）をコピーしました`);
+      setTimeout(() => { copyBtnText.textContent = '共有URLを発行'; }, 2200);
     });
 
     copyTextOnlyBtn.addEventListener('click', async () => {
       const text = (titleInput.value ? titleInput.value + '\n\n' : '') + bodyInput.value;
       if (!text.trim()) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast('本文をコピーしました');
-      } catch (e) {}
+      await copyToClipboard(text);
+      showToast('本文をコピーしました');
     });
 
     function createNewMemo(e) {
