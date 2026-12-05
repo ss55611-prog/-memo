@@ -508,40 +508,71 @@
       }
     }
 
-    // 無駄な記号を省いて極限まで圧縮した元のURLを生成
+    // 超軽量フォーマット（1文字サイズコード + 区切り文字 + タイトル + 区切り文字 + 本文）で圧縮
     function buildFullShareUrl() {
       const sizeCode = currentFontSize === 'large' ? 'l' : (currentFontSize === 'xlarge' ? 'x' : 'n');
-      const payload = JSON.stringify([sizeCode, titleInput.value, bodyInput.value]);
-      const compressed = LZString.compressToEncodedURIComponent(payload);
+      const raw = `${sizeCode}\x00${titleInput.value}\x00${bodyInput.value}`;
+      const compressed = LZString.compressToEncodedURIComponent(raw);
       const baseUrl = window.location.origin + window.location.pathname + window.location.search;
       return `${baseUrl}#${compressed}`;
     }
 
-    // 外部URL短縮サービスで30文字前後の超短縮URLへ変換
+    // JSONP方式（CORS制限を完全回避）で外部短縮URLを取得
+    function shortenViaJsonp(endpoint, longUrl) {
+      return new Promise((resolve) => {
+        const cbName = 'pl_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        let settled = false;
+
+        const cleanup = () => {
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
+
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            resolve(null);
+          }
+        }, 4500);
+
+        window[cbName] = (data) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            cleanup();
+            if (data && data.shorturl && data.shorturl.startsWith('http')) {
+              resolve(data.shorturl);
+            } else {
+              resolve(null);
+            }
+          }
+        };
+
+        script.onerror = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            cleanup();
+            resolve(null);
+          }
+        };
+
+        script.src = `${endpoint}?format=json&callback=${cbName}&url=${encodeURIComponent(longUrl)}`;
+        document.body.appendChild(script);
+      });
+    }
+
     async function shortenUrl(longUrl) {
-      // 1. is.gd API（約23文字の超短縮URL）
-      try {
-        const res = await fetch(`https://is.gd/create.php?format=simple&url=${encodeURIComponent(longUrl)}`);
-        if (res.ok) {
-          const short = (await res.text()).trim();
-          if (short.startsWith('http') && short.length < 100) {
-            return short;
-          }
-        }
-      } catch (e) {}
+      // 1. is.gd JSONP（約21〜23文字の超短縮URL）
+      const isgd = await shortenViaJsonp('https://is.gd/create.php', longUrl);
+      if (isgd) return isgd;
 
-      // 2. TinyURL API（バックアップ・約26文字）
-      try {
-        const res = await fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(longUrl)}`);
-        if (res.ok) {
-          const short = (await res.text()).trim();
-          if (short.startsWith('http') && short.length < 100) {
-            return short;
-          }
-        }
-      } catch (e) {}
+      // 2. v.gd JSONP（バックアップ・約21〜23文字）
+      const vgd = await shortenViaJsonp('https://v.gd/create.php', longUrl);
+      if (vgd) return vgd;
 
-      // 通信失敗時などは元のURLを返す
       return longUrl;
     }
 
@@ -572,16 +603,23 @@
         try {
           const decompressed = LZString.decompressFromEncodedURIComponent(hash);
           if (decompressed) {
-            const parsed = JSON.parse(decompressed);
-            if (Array.isArray(parsed)) {
-              const sizeMap = { n: 'normal', l: 'large', x: 'xlarge' };
-              applyFontSize(sizeMap[parsed[0]] || 'normal', false);
-              titleInput.value = parsed[1] || '';
-              bodyInput.value = parsed[2] || '';
+            const sizeMap = { n: 'normal', l: 'large', x: 'xlarge' };
+            if (decompressed.includes('\x00')) {
+              const parts = decompressed.split('\x00');
+              applyFontSize(sizeMap[parts[0]] || 'normal', false);
+              titleInput.value = parts[1] || '';
+              bodyInput.value = parts[2] || '';
             } else {
-              titleInput.value = parsed.t || '';
-              bodyInput.value = parsed.b || '';
-              applyFontSize(parsed.s || 'normal', false);
+              const parsed = JSON.parse(decompressed);
+              if (Array.isArray(parsed)) {
+                applyFontSize(sizeMap[parsed[0]] || 'normal', false);
+                titleInput.value = parsed[1] || '';
+                bodyInput.value = parsed[2] || '';
+              } else {
+                titleInput.value = parsed.t || '';
+                bodyInput.value = parsed.b || '';
+                applyFontSize(parsed.s || 'normal', false);
+              }
             }
             currentMemoId = null;
             isOpenedFromSharedUrl = true;
@@ -621,7 +659,7 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.add('opacity-0');
-      }, 2600);
+      }, 2800);
     }
 
     titleInput.addEventListener('input', saveDraftOnly);
